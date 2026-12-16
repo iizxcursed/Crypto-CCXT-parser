@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bybit Futures Screener</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { background: #0b0e11; color: #eaecef; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 16px; }
+        .header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .nav { display: flex; align-items: center; gap: 12px; }
+        h1 { font-size: 20px; margin: 0; color: #f0b90b; }
+        .link-btn { color: #848e9c; text-decoration: none; background: #1e2329; padding: 6px 12px; border-radius: 6px; border: 1px solid #2b3139; font-size: 14px; font-weight: 600; }
+        .link-btn:hover { color: #f0b90b; }
+        .controls { display: flex; gap: 10px; }
+        input { background: #1e2329; border: 1px solid #2b3139; color: #eaecef; padding: 8px 12px; border-radius: 6px; font-size: 14px; outline: none; }
+        input:focus { border-color: #f0b90b; }
+        button { cursor: pointer; background: #f0b90b; color: #0b0e11; font-weight: 600; border: none; padding: 8px 14px; border-radius: 6px; font-size: 14px; }
+        button:hover { opacity: 0.9; }
+        .table-wrap { overflow-x: auto; max-height: 84vh; border: 1px solid #2b3139; border-radius: 8px; background: #161a1e; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th { background: #1e2329; color: #848e9c; font-weight: 600; text-align: right; padding: 12px 14px; position: sticky; top: 0; cursor: pointer; user-select: none; border-bottom: 1px solid #2b3139; z-index: 2; }
+        th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: #161a1e; z-index: 1; }
+        th:first-child { background: #1e2329; z-index: 3; }
+        th:hover { color: #f0b90b; }
+        td { padding: 10px 14px; text-align: right; border-bottom: 1px solid #232830; }
+        tr:hover td { background: #20262e; }
+        .pos { color: #0ecb81; font-weight: 600; }
+        .neg { color: #f6465d; font-weight: 600; }
+        .neu { color: #848e9c; }
+        .status { padding: 30px; text-align: center; color: #848e9c; font-size: 15px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="nav">
+            <h1>Bybit Futures</h1>
+            <a href="/spot" class="link-btn">Switch to Spot →</a>
+        </div>
+        <div class="controls">
+            <input id="search" type="text" placeholder="Search pair (BTC, SOL...)">
+            <button onclick="loadData()">Refresh</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th onclick="sortBy('symbol')">Pair ↕</th>
+                    <th onclick="sortBy('price')">Price ↕</th>
+                    <th onclick="sortBy('percentage')">24h % ↕</th>
+                    <th onclick="sortBy('funding_rate')">Funding % ↕</th>
+                    <th onclick="sortBy('funding_APR_%')">Funding APR ↕</th>
+                    <th onclick="sortBy('open_interest_$')">Open Interest ↕</th>
+                    <th onclick="sortBy('volume_24h')">Volume 24h ↕</th>
+                    <th onclick="sortBy('vol_to_oi')">Vol / OI ↕</th>
+                    <th onclick="sortBy('liq_density_$')">Liq Density ↕</th>
+                    <th onclick="sortBy('volatility_%')">Volatility ↕</th>
+                    <th onclick="sortBy('spread_%')">Spread ↕</th>
+                    <th onclick="sortBy('vwap_diff_%')">VWAP Diff ↕</th>
+                    <th onclick="sortBy('index_diff_%')">Index Diff ↕</th>
+                    <th onclick="sortBy('range_pos_%')">Range Pos ↕</th>
+                </tr>
+            </thead>
+            <tbody id="tbody">
+                <tr><td colspan="14" class="status">Loading Bybit futures data (2-4 sec)...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = '/get_data/Trading_pairs/Futures/Info';
+        let rawData = [];
+        let sortCol = 'volume_24h';
+        let sortAsc = false;
+
+        function fmtPct(v) {
+            if (v === null || v === undefined) return '<span class="neu">-</span>';
+            const cls = v > 0 ? 'pos' : (v < 0 ? 'neg' : 'neu');
+            return `<span class="${cls}">${v > 0 ? '+' : ''}${v}%</span>`;
+        }
+
+        function fmtMoney(v) {
+            if (v === null || v === undefined) return '-';
+            if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+            if (v >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+            if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
+            return '$' + Number(v).toFixed(0);
+        }
+
+        function render() {
+            const q = document.getElementById('search').value.toUpperCase();
+            const filtered = rawData.filter(r => (r.symbol || '').toUpperCase().includes(q));
+            filtered.sort((a, b) => {
+                let v1 = a[sortCol], v2 = b[sortCol];
+                if (typeof v1 === 'string') return sortAsc ? v1.localeCompare(v2) : v2.localeCompare(v1);
+                return sortAsc ? (v1 - v2) : (v2 - v1);
+            });
+
+            const tbody = document.getElementById('tbody');
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="14" class="status">No pairs found</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(r => `
+                <tr>
+                    <td><b>${(r.symbol || '').replace(':USDT', '')}</b></td>
+                    <td>${r.price ?? '-'}</td>
+                    <td>${fmtPct(r.percentage)}</td>
+                    <td>${fmtPct(r.funding_rate)}</td>
+                    <td>${fmtPct(r['funding_APR_%'])}</td>
+                    <td>${fmtMoney(r['open_interest_$'])}</td>
+                    <td>${fmtMoney(r.volume_24h)}</td>
+                    <td>${r.vol_to_oi ?? '-'}</td>
+                    <td>${fmtMoney(r['liq_density_$'])}</td>
+                    <td>${r['volatility_%'] ?? '-'}%</td>
+                    <td>${r['spread_%'] ?? '-'}%</td>
+                    <td>${fmtPct(r['vwap_diff_%'])}</td>
+                    <td>${fmtPct(r['index_diff_%'])}</td>
+                    <td>${r['range_pos_%'] ?? '-'}%</td>
+                </tr>
+            `).join('');
+        }
+
+        function sortBy(col) {
+            if (sortCol === col) sortAsc = !sortAsc;
+            else { sortCol = col; sortAsc = false; }
+            render();
+        }
+
+        document.getElementById('search').addEventListener('input', render);
+
+        async function loadData() {
+            document.getElementById('tbody').innerHTML = '<tr><td colspan="14" class="status">Loading Bybit futures data...</td></tr>';
+            try {
+                const res = await fetch(API_URL);
+                rawData = await res.json();
+                render();
+            } catch (e) {
+                document.getElementById('tbody').innerHTML = `<tr><td colspan="14" class="status">Error loading data: ${e}</td></tr>`;
+            }
+        }
+
+        loadData();
+    </script>
+</body>
+</html>

@@ -24,8 +24,8 @@
 
 ```bash
 # 1. Клонировать репозиторий
-git clone https://github.com
-cd ccxt-screener
+git clone https://github.com/iizxcursed/Crypto-CCXT-parser-and-Telegram-Bot
+cd Crypto-CCXT-parser-and-Telegram-Bot
 
 # 2. Создать виртуальное окружение
 python -m venv .venv

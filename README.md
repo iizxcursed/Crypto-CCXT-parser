@@ -24,8 +24,8 @@ exposes them via a REST API, and sends real-time signal alerts with candlestick 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/ccxt-screener.git
-cd ccxt-screener
+git clone https://github.com/iizxcursed/Crypto-CCXT-parser-and-Telegram-Bot
+cd Crypto-CCXT-parser-and-Telegram-Bot
 
 # 2. Create a virtual environment
 python -m venv .venv
